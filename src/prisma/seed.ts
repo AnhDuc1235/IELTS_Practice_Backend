@@ -29,18 +29,40 @@ async function seed(): Promise<void> {
     },
   });
 
+  const demoTestWhere = {
+    createdBy: DEMO_AUTHOR_ID,
+    title: { in: [...DEMO_TEST_TITLES] },
+  };
+  const existingTests = await prisma.test.findMany({
+    where: demoTestWhere,
+    select: {
+      title: true,
+      _count: { select: { attempts: true } },
+    },
+  });
+  const preservedTitles = new Set(
+    existingTests
+      .filter((test) => test._count.attempts > 0)
+      .map((test) => test.title),
+  );
+
   await prisma.test.deleteMany({
     where: {
-      createdBy: DEMO_AUTHOR_ID,
-      title: { in: [...DEMO_TEST_TITLES] },
+      ...demoTestWhere,
+      attempts: { none: {} },
     },
   });
 
-  for (const test of createDemoTests()) {
+  const testsToSeed = createDemoTests().filter(
+    (test) => !preservedTitles.has(test.title),
+  );
+  for (const test of testsToSeed) {
     await prisma.test.create({ data: test });
   }
 
-  console.info(`Seeded ${DEMO_TEST_TITLES.length} demo IELTS tests.`);
+  console.info(
+    `Seeded ${testsToSeed.length} demo IELTS tests; preserved ${preservedTitles.size} with existing attempts.`,
+  );
 }
 
 seed()

@@ -482,6 +482,33 @@ export const attemptService = {
 
     if (!attempt) throw new Error("Result not found or unauthorized");
 
+    // Danh sách TOÀN BỘ câu hỏi của đề (kể cả câu bỏ trống) để Frontend hiển thị đầy đủ
+    const orderedParts = [...attempt.test.parts].sort((a, b) => a.partNo - b.partNo);
+    const questionsList = orderedParts.flatMap((p) =>
+      [...p.questionGroups]
+        .sort((a, b) => a.groupNo - b.groupNo)
+        .flatMap((g) =>
+          [...g.questions]
+            .sort((a, b) => a.questionNo - b.questionNo)
+            .map((q) => {
+              const ans = q.attemptAnswers[0];
+              const userAnswer = (ans?.answerText || "").trim();
+              const isAnswered = userAnswer !== "" || Boolean(ans?.audioUrl && ans.audioUrl.trim());
+              return {
+                qNo: q.questionNo,
+                partNo: p.partNo,
+                questionType: g.questionType,
+                questionSummary: q.content,
+                userAnswer,
+                correctAnswer: q.answers.map((a) => a.answerText).join(" / "),
+                isAnswered,
+                isCorrect: isAnswered && ans?.isCorrect === true,
+              };
+            }),
+        ),
+    );
+
+
     const totalQuestions = attempt.totalQuestions || 40;
     const correctCount = attempt.correctCount || 0;
     const answeredCount = attempt.answers.filter((a) => a.answerText || a.audioUrl).length;
@@ -495,17 +522,6 @@ export const attemptService = {
     const mm = Math.floor((s % 3600) / 60);
     const ss = s % 60;
     const timeSpentFormatted = `${hh > 0 ? `${hh}:` : ""}${mm.toString().padStart(2, "0")}:${ss.toString().padStart(2, "0")}`;
-
-    // Chi tiết câu hỏi cho kết quả Reading & Listening
-    const questionsList = attempt.answers.map((a) => ({
-      qNo: a.question.questionNo,
-      partNo: a.question.group.part.partNo,
-      questionType: a.question.group.questionType,
-      questionSummary: a.question.content,
-      userAnswer: a.answerText || "",
-      correctAnswer: a.question.answers[0]?.answerText || "",
-      isCorrect: a.isCorrect === true,
-    }));
 
     // Chi tiết câu hỏi cho kết quả Speaking
     const speakingReviews = attempt.test.parts.map((p) => ({
