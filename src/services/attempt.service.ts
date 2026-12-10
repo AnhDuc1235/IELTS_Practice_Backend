@@ -3,10 +3,34 @@ import { AttemptStatus, QuestionType, Skill } from "../generated/prisma/client";
 import { StartAttemptDto, SaveProgressDto, SubmitAttemptDto } from "../types/attempt.type";
 import { calculateBandScore } from "../utils/bandScore";
 import { aiGraderService } from "./aiGrader.service";
+import { redisClient } from "../utils/redis";
+import crypto from "crypto";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const attemptService = {
   // Bắt đầu làm bài thi (Tạo, tái sử dụng hoặc làm lại từ đầu với giới hạn 5 bản lưu FIFO)
+  // Khoá theo (user, đề) để 2 request start đồng thời (React StrictMode, double-click, nhiều tab)
+  // không cùng tạo ra 2 attempt IN_PROGRESS. Request đến sau đợi, rồi sẽ thấy attempt vừa tạo và resume.
   async startAttempt(userId: string, data: StartAttemptDto) {
+    const lockKey = `lock:attempt:start:${userId}:${String(data.testId)}`;
+    const token = crypto.randomUUID();
+    const deadline = Date.now() + 10_000;
+
+    while (!(await redisClient.set(lockKey, token, { NX: true, EX: 15 }))) {
+      if (Date.now() > deadline) throw new Error("Another start request is in progress, please retry");
+      await sleep(100);
+    }
+
+    try {
+      return await attemptService.startAttemptUnlocked(userId, data);
+    } finally {
+      // Chỉ nhả khoá nếu vẫn là của mình (tránh xoá nhầm khoá của request khác sau khi hết hạn)
+      if ((await redisClient.get(lockKey)) === token) await redisClient.del(lockKey);
+    }
+  },
+
+  async startAttemptUnlocked(userId: string, data: StartAttemptDto) {
     const testId = BigInt(data.testId);
     const test = await prisma.test.findUnique({ where: { id: testId } });
     if (!test) throw new Error("Test not found");
@@ -508,13 +532,12 @@ export const attemptService = {
         ),
     );
 
-
-    const totalQuestions = attempt.totalQuestions || 40;
-    const correctCount = attempt.correctCount || 0;
-    const answeredCount = attempt.answers.filter((a) => a.answerText || a.audioUrl).length;
+    const totalQuestions = questionsList.length || attempt.totalQuestions || 0;
+    const correctCount = questionsList.filter((q) => q.isCorrect).length;
+    const answeredCount = questionsList.filter((q) => q.isAnswered).length;
     const skippedCount = Math.max(0, totalQuestions - answeredCount);
-    const incorrectCount = Math.max(0, totalQuestions - correctCount - skippedCount);
-    const accuracy = answeredCount > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
+    const incorrectCount = Math.max(0, answeredCount - correctCount);
+    const accuracy = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
 
     // Định dạng hh:mm:ss
     const s = attempt.timeSpentSeconds || 0;
@@ -544,6 +567,7 @@ export const attemptService = {
               ? "Đã hoàn thành bài nói."
               : "Thí sinh không làm câu hỏi này (bỏ trống).",
             bandScore: fb?.overallBand !== undefined ? Number(fb.overallBand) : 0,
+            isAnswered: hasSpoken,
           };
         }),
       ),
@@ -564,7 +588,8 @@ export const attemptService = {
         userEssay: ans?.answerText || "",
         wordCount: words,
         minWordsRequired: p.partNo === 1 ? 150 : 250,
-        bandScore: fb?.overallBand !== undefined ? Number(fb.overallBand) : (words > 0 ? Number(attempt.bandScore || 0) : 0),
+        bandScore: fb?.overallBand !== undefined ? Number(fb.overallBand) : 0,
+        isAnswered: words > 0,
         criteriaScores: fb?.criteriaScores || null,
         feedback: fb?.feedback || (words === 0 ? { summary: "Thí sinh không làm bài (bỏ trống bài viết)." } : null),
       };
@@ -700,7 +725,7 @@ export const attemptService = {
     const skip = (page - 1) * limit;
     const [attempts, total] = await Promise.all([
       prisma.attempt.findMany({
-        where: { userId, status: { in: [AttemptStatus.SUBMITTED, AttemptStatus.GRADED] } },
+        where: { userId },
         orderBy: { submittedAt: "desc" },
         skip,
         take: limit,
@@ -709,7 +734,7 @@ export const attemptService = {
         },
       }),
       prisma.attempt.count({
-        where: { userId, status: { in: [AttemptStatus.SUBMITTED, AttemptStatus.GRADED] } },
+        where: { userId },
       }),
     ]);
 
@@ -720,9 +745,11 @@ export const attemptService = {
         testTitle: a.test.title,
         skill: a.test.skill,
         category: a.test.category,
+        status: a.status,
         startedAt: a.startedAt,
         submittedAt: a.submittedAt,
         timeSpentSeconds: a.timeSpentSeconds,
+        durationMinutes: a.durationMinutes,
         correctCount: a.correctCount,
         totalQuestions: a.totalQuestions,
         bandScore: a.bandScore ? Number(a.bandScore) : 0,

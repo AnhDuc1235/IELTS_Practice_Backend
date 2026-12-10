@@ -58,7 +58,7 @@ export const authController = {
   },
   changePassword: async (req: Request, res: Response) => {
     try {
-      const isValid = await verifyOtp(req.user!.id, req.body.otp)
+      const isValid = await verifyOtp(req.user!.id, req.body.otp, "change-password")
       if (!isValid) {
         return res.status(400).json({ 
           success: false,
@@ -82,19 +82,20 @@ export const authController = {
     try {
       const userId = await userService.findByEmail(req.body.email)
       if (!userId) {
-        return res.json({
+        // Không tiết lộ email có tồn tại hay không
+        return res.status(400).json({
           success: false,
-          message: "Cannot find email" 
+          message: "OTP not valid or expired"
         })
       }
-      const isValid = await verifyOtp(userId?.id as string, req.body.otp)
+      const isValid = await verifyOtp(userId.id, req.body.otp, "forgot-password")
       if (!isValid) {
         return res.status(400).json({ 
           success: false,
           message: "OTP not valid or expired" 
         })
       }
-      const password = await authService.forgotPassword(userId?.id as string, req.body.password)
+      const password = await authService.forgotPassword(userId.id, req.body.password)
       return res.status(200).json({
         success: true,
         message: "reset password success",

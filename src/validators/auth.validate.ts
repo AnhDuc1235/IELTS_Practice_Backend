@@ -31,3 +31,15 @@ export const loginSchema = z.object({
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1, "refresh token are empty")
 })
+
+export const forgotEmailSchema = z.object({
+  email: z
+    .string()
+    .min(1, "Email cannot be empty")
+    .pipe(z.email("Email not in correct form")),
+})
+
+export const changePasswordSchema = z.object({
+  oldPassword: z.string().min(6, "Mật khẩu cũ phải từ 6 ký tự"),
+  newPassword: z.string().min(6, "Mật khẩu mới phải từ 6 ký tự"),
+});
