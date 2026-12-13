@@ -3,6 +3,7 @@ import { AttemptStatus, QuestionType, Skill } from "../generated/prisma/client";
 import { StartAttemptDto, SaveProgressDto, SubmitAttemptDto } from "../types/attempt.type";
 import { calculateBandScore } from "../utils/bandScore";
 import { aiGraderService } from "./aiGrader.service";
+import { annotationService } from "./annotation.service";
 import { redisClient } from "../utils/redis";
 import crypto from "crypto";
 
@@ -56,10 +57,10 @@ export const attemptService = {
           testId: test.id,
           title: test.title,
           skill: test.skill,
-          durationMinutes: existing.durationMinutes ?? data.customDurationMinutes ?? test.durationMinutes ?? 60,
+          durationMinutes: existing.durationMinutes ?? null,
           startedAt: existing.startedAt,
           lastSavedAt: existing.lastSavedAt,
-          currentPartNo: existing.currentPartNo,
+          currentPartNo: existing.currentPartNo,  
           timeSpentSeconds: existing.timeSpentSeconds,
           isResumed: true,
         };
@@ -221,6 +222,11 @@ export const attemptService = {
           },
         });
       }
+    }
+
+    // 3. Lưu annotation (highlight / sticky note) - chỉ khi client gửi lên danh sách (mảng rỗng = xoá hết)
+    if (Array.isArray(data.annotations)) {
+      await annotationService.replaceForAttempt(attemptId, attempt.testId, data.annotations);
     }
 
     return { lastSavedAt: new Date() };
@@ -390,6 +396,8 @@ export const attemptService = {
           bandScore,
         },
       });
+
+      await prisma.annotation.deleteMany({ where: { attemptId } }); // Xoá highlight sau khi nộp bài
 
       return { attemptId, correctCount, totalQuestions, bandScore, timeSpentSeconds: data.timeSpentSeconds };
     } else {

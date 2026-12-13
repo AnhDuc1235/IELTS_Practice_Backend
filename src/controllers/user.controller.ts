@@ -49,6 +49,9 @@ export const userController = {
     },
     changeRole: async (req: Request, res: Response) => {
         try {
+            console.log('Request body:', req.body);
+            console.log('Request params:', req.params);
+            console.log('User ID from token:', req.user?.id);
             const userId = req.user!.id;
             const changeRoleUser = await userService.changeRole(userId, req.body.role, req.params.id as string);
             return res.json({
