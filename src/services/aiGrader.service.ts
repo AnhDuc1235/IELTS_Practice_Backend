@@ -250,8 +250,8 @@ Return ONLY a valid JSON object in this format:
 }`;
 
     const raw = await callGemini([{ text: aiPrompt }], true);
-    const parsed = parseJson(raw) || {};
-    const overallBand = Number(parsed.overallBand) || 6.0;
+    const parsed = parseJson(raw);
+    const overallBand = Number(parsed.overallBand);
     const criteriaScores = parsed.criteriaScores || {
       taskAchievement: overallBand,
       coherenceCohesion: overallBand,
