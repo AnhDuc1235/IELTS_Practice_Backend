@@ -40,6 +40,20 @@ npm run db:push
 npm run db:seed
 ```
 
+## GitHub Actions: CI/CD
+
+The workflow builds the backend on every push and pull request. After a successful build,
+a push to the repository's default branch builds the Docker image and publishes
+`<Docker Hub username>/ielts-practice-backend:latest`.
+
+Add these repository secrets in **Settings > Secrets and variables > Actions**:
+
+- `DOCKERHUB_USERNAME`: your Docker Hub username
+- `DOCKERHUB_TOKEN`: a Docker Hub access token
+
+Publishing the image does not run the application on a server. A deployment environment
+must separately provide the backend's runtime environment variables, database, and Redis.
+
 
 # Route for history test detail
 
