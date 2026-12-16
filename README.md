@@ -20,7 +20,7 @@ npm run dev
 
 ## Database demo data
 
-Start the local dependencies and automatically create the Prisma schema and demo IELTS tests:
+Start the local dependencies and automatically create the Prisma schema and demo IELTS tests ttesst:
 
 ```sh
 docker compose up --build -d
