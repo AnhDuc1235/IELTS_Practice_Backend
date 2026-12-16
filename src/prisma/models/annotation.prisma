@@ -8,6 +8,14 @@ model Annotation {
   selectedText String         @map("selected_text") @db.Text
   noteText     String?        @map("note_text") @db.Text
   color        String?        @db.VarChar(20)
+  // Toạ độ (px) tính từ góc trên-trái của vùng nội dung part.
+  // HIGHLIGHT: (startX,startY) = đầu vùng chọn, (endX,endY) = cuối vùng chọn. NOTE: chỉ dùng (startX,startY).
+  // Vùng chứa annotation trong part: 'main' (mặc định), 'questions' (cột câu hỏi), 'q-<id>' / 'g-<id>' (chữ của 1 câu / 1 nhóm câu)
+  zone         String         @default("main") @db.VarChar(40)
+  startX       Float?         @map("start_x")
+  startY       Float?         @map("start_y")
+  endX         Float?         @map("end_x")
+  endY         Float?         @map("end_y")
   createdAt    DateTime       @default(now()) @map("created_at") @db.DateTime(0)
 
   attempt Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)

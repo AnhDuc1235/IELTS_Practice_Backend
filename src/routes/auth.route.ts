@@ -1,7 +1,7 @@
 import express from "express"
 import { authController } from "../controllers/auth.controller"
 import { validate } from "../middleware/validate.middleware"
-import { loginSchema, refreshTokenSchema, registerSchema } from "../validators/auth.validate"
+import { forgotEmailSchema, loginSchema, refreshTokenSchema, registerSchema } from "../validators/auth.validate"
 import { authMiddleware } from "../middleware/auth.middleware"
 import { otpController } from "../controllers/otp.controller"
 const router = express.Router()
@@ -17,6 +17,6 @@ router.get("/auth/google/callback", authController.googleCallback)
 router.post("/auth/google/login", authController.googleLogin);
 
 router.post("/otp/send", authMiddleware, otpController.sendOtp)
-router.post("/otp/forgot-email", otpController.sendOtpByEmail)
+router.post("/otp/forgot-email", validate(forgotEmailSchema), otpController.sendOtpByEmail)
 
 export default router
